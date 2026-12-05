@@ -1,0 +1,82 @@
+# Everything runs on CPU. `make up` then open http://localhost:8080
+# MinIO upstream stopped publishing images in late 2025; pgsty/minio is a maintained
+# community build of the same server. Swap for Cloudflare R2 in production by pointing
+# POTHOLE__STORAGE__* at R2 (see README).
+x-pothole-env: &pothole-env
+  POTHOLE__DATABASE__URL: postgresql+psycopg://pothole:pothole@db:5432/pothole
+  POTHOLE__STORAGE__BACKEND: s3
+  POTHOLE__STORAGE__ENDPOINT_URL: http://minio:9000
+  POTHOLE__STORAGE__ACCESS_KEY_ID: ${MINIO_ROOT_USER:-pothole}
+  POTHOLE__STORAGE__SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-pothole-secret}
+  POTHOLE__API__API_KEY: ${POTHOLE_API_KEY:-change-me}
+  POTHOLE__DETECT__BACKEND: ${POTHOLE_DETECT_BACKEND:-mock}
+  POTHOLE__DETECT__WEIGHTS: ${POTHOLE_DETECT_WEIGHTS:-models/yolo11s_rdd.onnx}
+  POTHOLE__PRIVACY__FACE_DETECTOR: ${POTHOLE_FACE_DETECTOR:-yunet}
+  POTHOLE__PRIVACY__PLATE_DETECTOR: ${POTHOLE_PLATE_DETECTOR:-onnx}
+  POTHOLE__PRIVACY__FAIL_CLOSED: ${POTHOLE_PRIVACY_FAIL_CLOSED:-true}
+  POTHOLE__GEO__DEVICE_CONFIG: ${POTHOLE_DEVICE_CONFIG:-configs/device.yaml}
+  POTHOLE__GEO__SNAP__ENABLED: ${POTHOLE_SNAP_ENABLED:-true}
+  POTHOLE__LOGGING__JSON: "true"
+
+services:
+  db:
+    image: postgis/postgis:16-3.5
+    environment:
+      POSTGRES_USER: pothole
+      POSTGRES_PASSWORD: pothole
+      POSTGRES_DB: pothole
+    volumes: [pgdata:/var/lib/postgresql/data]
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pothole -d pothole"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-pothole}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-pothole-secret}
+    volumes: [miniodata:/data]
+    ports: ["9000:9000", "9001:9001"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9000/minio/health/live || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build: { context: ., dockerfile: api/Dockerfile }
+    environment: *pothole-env
+    depends_on:
+      db: { condition: service_healthy }
+      minio: { condition: service_started }
+    ports: ["8000:8000"]
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  worker:
+    build: { context: ., dockerfile: worker/Dockerfile }
+    environment: *pothole-env
+    depends_on:
+      api: { condition: service_healthy }   # api runs the migrations
+    volumes:
+      - ./models:/app/models:ro
+      - ./data/osm:/app/data/osm
+      - ./configs:/app/configs:ro
+    deploy:
+      replicas: ${WORKER_REPLICAS:-1}
+
+  web:
+    build: { context: ., dockerfile: web/Dockerfile }
+    depends_on: [api]
+    ports: ["8080:80"]
+
+volumes:
+  pgdata:
+  miniodata:

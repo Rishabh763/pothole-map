@@ -1,0 +1,131 @@
+# pothole-map default configuration.
+# Every key can be overridden with an env var: POTHOLE__<SECTION>__<KEY>, e.g.
+#   POTHOLE__DATABASE__URL=postgresql+psycopg://...   POTHOLE__INGEST__SAMPLE_FPS=3
+# Set POTHOLE_CONFIG=/path/to/other.yaml to layer another YAML file over this one.
+
+database:
+  url: postgresql+psycopg://pothole:pothole@localhost:5432/pothole
+  echo: false
+
+storage:
+  backend: s3              # s3 | local
+  endpoint_url: http://localhost:9000   # MinIO locally; https://<account>.r2.cloudflarestorage.com for R2
+  region: auto
+  bucket: pothole-map
+  access_key_id: minioadmin
+  secret_access_key: minioadmin
+  local_root: ./data/storage
+
+logging:
+  level: INFO
+  json: true
+
+ingest:
+  sample_fps: 5.0              # frames per second analysed
+  min_speed_kmh: 2.0           # drop frames when the vehicle is (nearly) stopped
+  max_gps_gap_s: 3.0           # drop frames whose bracketing GPS fixes are further apart than this
+  max_hdop: 5.0                # GPX fixes with worse HDOP are discarded (if present)
+  heading_window_s: 3.0        # circular smoothing window for heading
+  min_heading_move_m: 1.0      # ignore bearings between fixes closer than this
+  timezone: Asia/Kolkata       # Open Camera writes local wall-clock time without a zone
+  video_start_override: null   # ISO-8601 time; overrides SRT/ffprobe derived start
+  video_start_offset_s: 0.0    # manual clock correction added to the derived start
+  delete_raw_after_processing: true
+
+privacy:
+  face_detector: yunet         # yunet | none | mock
+  plate_detector: onnx         # onnx | none | mock
+  yunet_model: models/face_detection_yunet_2023mar.onnx
+  plate_model: models/license_plate_detector.onnx
+  plate_input_size: 640
+  face_score_threshold: 0.6
+  plate_score_threshold: 0.3
+  blur_kernel_frac: 0.5        # Gaussian kernel as a fraction of the box size
+  box_padding_frac: 0.15
+  fail_closed: true            # if a privacy detector is missing, refuse to store images
+
+detect:
+  backend: onnx                # onnx | ultralytics | detectron2 | mock
+  weights: models/yolo11s_rdd.onnx
+  config_file: null            # detectron2 yaml
+  imgsz: 640
+  conf_threshold: 0.25
+  iou_threshold: 0.5
+  # model class index -> label. Labels outside {D00,D10,D20,D40} are treated as
+  # hard negatives (manhole, patch, shadow, speed_breaker, puddle) and dropped.
+  class_names: [D00, D10, D20, D40]
+  keep_classes: [D00, D10, D20, D40]
+  mock:
+    mode: blob                 # blob (dark blobs on bright road) | fixed
+    cls: D40
+    fixed_boxes: []
+
+track:
+  lost_track_buffer: 15
+  track_activation_threshold: 0.3
+  minimum_consecutive_frames: 2
+  iou: diou                    # iou | giou | diou | ciou (DIoU copes with fast-approaching boxes)
+  minimum_iou_threshold: -0.3  # DIoU is in [-1, 1]; negative accepts close, non-overlapping boxes
+  high_conf_det_threshold: 0.5
+  min_track_frames: 2
+  crop_padding_frac: 0.35
+  context_max_width: 960
+
+geo:
+  device_config: configs/device.yaml
+  min_alpha_rad: 0.01          # rays this close to the horizon are rejected
+  max_distance_m: 30.0         # ignore projections further than this
+  snap:
+    enabled: true
+    graph_path: data/osm/mumbai_drive.graphml
+    place: "Mumbai, Maharashtra, India"
+    network_type: drive
+    max_distance_m: 25.0
+    max_bearing_diff_deg: 45.0
+    two_way_either_direction: true
+
+fusion:
+  search_radius_m: 12.0
+  gps_sigma_m: 4.0             # typical phone GPS 1-sigma error in Mumbai streets
+  range_sigma_frac: 0.08       # projection error grows ~8% of camera distance
+  w_geo: 0.6
+  w_visual: 0.25
+  w_class: 0.15
+  match_threshold: 0.45
+  max_heading_diff_deg: 60.0
+  allow_opposite_direction_same_road: true
+
+severity:
+  class_weight: {D40: 1.0, D20: 0.6, D10: 0.35, D00: 0.3}
+  area_ref_m2: 0.5             # area giving full area score
+  thresholds: {medium: 0.4, high: 0.7}
+
+repair:
+  min_view_distance_m: 3.0
+  max_view_distance_m: 15.0
+  half_fov_deg: 30.0
+  misses_to_repaired: 2        # distinct drives that passed without seeing it
+
+reports:
+  title: "Road damage report"
+  organisation: "pothole-map volunteers"
+  max_potholes_per_report: 200
+  complaint_channels:
+    - name: "BMC Pothole QuickFix app (Android / iOS)"
+      detail: "Attach the photo; the app tags location."
+    - name: "BMC WhatsApp chatbot 8999228999"
+      detail: "Send 'Pothole' or 'PT'. Verify the number is current before filing."
+  wards_geojson: null          # path to a ward boundary GeoJSON (see README)
+  ward_name_field: name
+
+api:
+  api_key: change-me           # required for write endpoints (X-API-Key header)
+  max_upload_mb: 2048
+  cors_origins: ["http://localhost:5173", "http://localhost:8080"]
+
+queue:
+  lease_seconds: 900
+  poll_interval_s: 2.0
+  max_attempts: 4
+  backoff_base_s: 30.0
+  backoff_max_s: 3600.0

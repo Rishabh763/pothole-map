@@ -1,0 +1,14 @@
+# Camera/mount description. Generate intrinsics with:
+#   pothole calibrate --images 'calib/*.jpg' --pattern 9x6 --square-mm 25 --out configs/device.yaml
+# then measure the mount height and pitch and fill them in (or use --horizon-v).
+device_id: example-phone
+image_width: 1920
+image_height: 1080
+fx: 1450.0
+fy: 1450.0
+cx: 960.0
+cy: 540.0
+dist_coeffs: [0.0, 0.0, 0.0, 0.0, 0.0]
+camera_height_m: 1.25      # lens height above the road
+pitch_rad: 0.10            # downward tilt, positive = looking down
+calibration_rms: null

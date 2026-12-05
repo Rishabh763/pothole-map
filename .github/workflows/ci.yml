@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    services:
+      postgis:
+        image: postgis/postgis:16-3.5
+        env:
+          POSTGRES_USER: pothole
+          POSTGRES_PASSWORD: pothole
+          POSTGRES_DB: pothole
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pothole" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      POTHOLE_TEST_DATABASE_URL: postgresql+psycopg://pothole:pothole@localhost:5432/pothole_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            worker/pyproject.toml
+            api/pyproject.toml
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Install
+        run: |
+          python -m pip install -U pip
+          pip install -e "worker[dev]" -e "api[dev]" -r eval/requirements.txt
+      - name: Lint
+        run: ruff check worker api tests eval scripts
+      - name: Type check
+        run: mypy worker/src/pothole api/src/pothole_api
+      - name: Migrations are in sync with models
+        run: |
+          pothole migrate
+          cd worker && alembic check
+        env:
+          POTHOLE__DATABASE__URL: postgresql+psycopg://pothole:pothole@localhost:5432/pothole
+      - name: Tests
+        run: pytest -q tests
+
+  web:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-24.04
+    needs: [python, web]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build images
+        run: docker compose build
+      - name: Smoke test the stack with synthetic drives
+        run: |
+          python3 -m pip install -e worker httpx
+          POTHOLE_DETECT_BACKEND=mock POTHOLE_FACE_DETECTOR=mock POTHOLE_PLATE_DETECTOR=mock POTHOLE_SNAP_ENABLED=false \
+            docker compose up -d --wait
+          python3 scripts/demo.py --api http://localhost:8000
+          curl -fs http://localhost:8080/api/stats
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail=200

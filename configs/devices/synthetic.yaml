@@ -1,0 +1,11 @@
+# Camera matching pothole.synthetic.synthetic_camera() (640x360), used by `make demo`.
+# Per-device files live in configs/devices/<device_id>.yaml and override configs/device.yaml.
+device_id: synthetic
+image_width: 640
+image_height: 360
+fx: 483.3333333333333
+fy: 483.3333333333333
+cx: 320.0
+cy: 180.0
+camera_height_m: 1.25
+pitch_rad: 0.1

@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pothole-worker"
+version = "0.1.0"
+description = "Dashcam video + GPS -> deduplicated pothole map: ingest, privacy, detection, tracking, geolocation, fusion"
+requires-python = ">=3.11,<3.12"
+license = { text = "MIT" }
+dependencies = [
+  "numpy==2.4.6",
+  "opencv-python-headless==5.1.0.95",
+  "onnxruntime==1.32.0",
+  "supervision==0.32.3",
+  "trackers==2.7.1",
+  "shapely==2.2.0",
+  "pyproj==3.7.2",
+  "osmnx==2.1.2",
+  "SQLAlchemy==2.1.10",
+  "GeoAlchemy2==0.21.0",
+  "alembic==1.20.1",
+  "psycopg[binary]==3.3.9",
+  "pydantic==2.14.4",
+  "PyYAML==6.0.4",
+  "structlog==26.1.0",
+  "boto3==1.44.19",
+  "gpxpy==1.6.2",
+  "ImageHash==4.3.2",
+  "pillow==13.0.0",
+  "reportlab==5.1.3",
+]
+
+[project.optional-dependencies]
+# Ultralytics is AGPL-3.0; it is only needed for training, export and the .pt backend.
+yolo = ["ultralytics==8.4.227"]
+# detectron2 is not on PyPI: pip install 'git+https://github.com/facebookresearch/detectron2.git'
+dev = ["pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1", "types-PyYAML"]
+
+[project.scripts]
+pothole = "pothole.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
