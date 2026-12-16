@@ -5,10 +5,12 @@
   pothole worker                          run the job worker
   pothole ingest VIDEO GPS [--device ID]  upload a drive and enqueue processing
   pothole process VIDEO GPS               process locally, synchronously (no queue)
+  pothole preview VIDEO [--out F]         annotated MP4 + CSV of detections (no database)
   pothole fetch-roads                     download/cache the OSM drive network
   pothole load-wards FILE --name-field F  load ward polygons
   pothole report WARD                     enqueue a ward report
-  pothole calibrate ...                   checkerboard calibration (see pothole.geo.calibrate)
+  pothole calibrate ...                   camera calibration: checkerboard, or quick from the
+                                          phone's field of view (see pothole.geo.calibrate)
 """
 
 from __future__ import annotations
@@ -100,6 +102,30 @@ def cmd_process(a: argparse.Namespace) -> None:
     print(f"processed drive {drive_id}")
 
 
+def cmd_preview(a: argparse.Namespace) -> None:
+    from pothole.detect.factory import build_detector
+    from pothole.pipeline import camera_for
+    from pothole.preview import run_preview
+    from pothole.privacy.blur import build_anonymizer
+
+    st = get_settings()
+    if a.conf is not None:
+        st.detect.conf_threshold = a.conf
+    if a.fps is not None:
+        st.ingest.sample_fps = a.fps
+    video = Path(a.video)
+    out = Path(a.out) if a.out else video.with_name(video.stem + "_preview")
+    try:
+        cam = camera_for(st, a.device)
+    except FileNotFoundError:
+        cam = None
+        print("no device calibration found: distances and horizon line are not drawn")
+    res = run_preview(st, video, out, build_detector(st), build_anonymizer(st), cam, a.start, a.duration)
+    counts = ", ".join(f"{k}={v}" for k, v in sorted(res.detections.items())) or "none"
+    print(f"{res.frames} frames analysed, {res.frames_with_damage} with damage; detections: {counts}")
+    print(f"wrote {res.video_path} and {res.csv_path}")
+
+
 def cmd_fetch_roads(a: argparse.Namespace) -> None:
     import osmnx as ox
 
@@ -157,6 +183,15 @@ def main(argv: list[str] | None = None) -> None:
         p.add_argument("gps")
         p.add_argument("--device", default=None)
         p.set_defaults(fn=fn)
+    p = sub.add_parser("preview", help="annotated preview of detections, no database needed")
+    p.add_argument("video")
+    p.add_argument("--out", default=None, help="output path without extension (default VIDEO_preview)")
+    p.add_argument("--device", default=None, help="device id for configs/devices/<id>.yaml")
+    p.add_argument("--start", type=float, default=0.0, help="start time in seconds")
+    p.add_argument("--duration", type=float, default=None, help="seconds to analyse (default: all)")
+    p.add_argument("--conf", type=float, default=None, help="override detect.conf_threshold")
+    p.add_argument("--fps", type=float, default=None, help="override ingest.sample_fps")
+    p.set_defaults(fn=cmd_preview)
     p = sub.add_parser("fetch-roads")
     p.add_argument("--place", default=None)
     p.add_argument("--bbox", default=None, help="left,bottom,right,top (lon/lat)")

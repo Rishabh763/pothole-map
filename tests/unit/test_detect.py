@@ -39,6 +39,16 @@ def test_decode_nms_export_output():
     assert boxes.tolist() == [[10, 20, 30, 40]] and cls.tolist() == [0]
 
 
+def test_decode_end2end_output():
+    # open-image-models YOLOv9 end2end: (N, 7) = batch, x1, y1, x2, y2, class, score
+    out = np.array([[0, 10, 20, 30, 40, 0, 0.9], [0, 50, 60, 70, 80, 0, 0.1]], np.float32)
+    boxes, scores, cls = decode_output(out, conf=0.25, iou=0.5)
+    assert boxes.tolist() == [[10, 20, 30, 40]] and cls.tolist() == [0]
+    assert scores.tolist() == pytest.approx([0.9])
+    empty = decode_output(np.zeros((0, 7), np.float32), conf=0.25, iou=0.5)
+    assert all(len(a) == 0 for a in empty)
+
+
 def test_mock_blob_detector_is_deterministic():
     img = np.full((360, 640, 3), 200, np.uint8)
     img[200:230, 300:360] = 20

@@ -36,8 +36,9 @@ privacy:
   face_detector: yunet         # yunet | none | mock
   plate_detector: onnx         # onnx | none | mock
   yunet_model: models/face_detection_yunet_2023mar.onnx
-  plate_model: models/license_plate_detector.onnx
-  plate_input_size: 640
+  # open-image-models YOLOv9-t plate detector (MIT), fetched by scripts/download_models.*
+  plate_model: models/yolo-v9-t-640-license-plates-end2end.onnx
+  plate_input_size: 640          # only used if the model has a dynamic input size
   face_score_threshold: 0.6
   plate_score_threshold: 0.3
   blur_kernel_frac: 0.5        # Gaussian kernel as a fraction of the box size

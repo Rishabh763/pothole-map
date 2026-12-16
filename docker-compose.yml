@@ -11,6 +11,7 @@ x-pothole-env: &pothole-env
   POTHOLE__API__API_KEY: ${POTHOLE_API_KEY:-change-me}
   POTHOLE__DETECT__BACKEND: ${POTHOLE_DETECT_BACKEND:-mock}
   POTHOLE__DETECT__WEIGHTS: ${POTHOLE_DETECT_WEIGHTS:-models/yolo11s_rdd.onnx}
+  POTHOLE__DETECT__CONF_THRESHOLD: ${POTHOLE_DETECT_CONF:-0.25}
   POTHOLE__PRIVACY__FACE_DETECTOR: ${POTHOLE_FACE_DETECTOR:-yunet}
   POTHOLE__PRIVACY__PLATE_DETECTOR: ${POTHOLE_PLATE_DETECTOR:-onnx}
   POTHOLE__PRIVACY__FAIL_CLOSED: ${POTHOLE_PRIVACY_FAIL_CLOSED:-true}
@@ -67,7 +68,7 @@ services:
       api: { condition: service_healthy }   # api runs the migrations
     volumes:
       - ./models:/app/models:ro
-      - ./data/osm:/app/data/osm
+      - ./data:/app/data            # osm/ road graph, wards/, videos/ for `pothole preview`
       - ./configs:/app/configs:ro
     deploy:
       replicas: ${WORKER_REPLICAS:-1}

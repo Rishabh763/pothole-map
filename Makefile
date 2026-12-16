@@ -35,7 +35,7 @@ configs/device.yaml:
 	cp configs/device.example.yaml configs/device.yaml
 	@echo "Created configs/device.yaml from the example: calibrate it (README > Calibration)."
 
-models: ## download open models (YuNet)
+models: ## download open models (face + plate blur) and BMC ward boundaries
 	./scripts/download_models.sh
 
 up: configs/device.yaml ## build and start the full stack
