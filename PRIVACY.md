@@ -23,11 +23,12 @@ applies a strong Gaussian blur to each (padded) box **before** cropping, encodin
 * **Faces**: OpenCV `cv2.FaceDetectorYN` with the YuNet model from the
   [OpenCV model zoo](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet)
   (MIT licence). `scripts/download_models.sh` fetches it.
-* **Licence plates**: any single-class YOLO detector exported to ONNX (`privacy.plate_model`).
-  No plate model is bundled because we could not verify one with a clear licence that works
-  well on Indian plates. Train one with the Ultralytics notebooks in `training/` on a plate
-  dataset whose licence you have checked, or use an existing ONNX plate model you are allowed
-  to use. Until you configure one, keep `fail_closed: true`.
+* **Licence plates**: by default the YOLOv9-t 640 plate detector from
+  [open-image-models](https://github.com/ankandrew/open-image-models) (MIT licence, published
+  as a release asset of that repository; its README reports mAP50 0.958 on its own test set,
+  which is not Indian-specific). `scripts/download_models.sh` / `.ps1` fetch it. Any other
+  single-class YOLO ONNX detector works too (`privacy.plate_model`); check the plate blur on
+  your own footage with `pothole preview` before publishing reports. Keep `fail_closed: true`.
 * Detectors are pluggable (`BoxDetector` protocol); a mock is used in tests.
 
 `privacy.fail_closed: true` (default) makes the worker refuse to run if a configured

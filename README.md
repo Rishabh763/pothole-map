@@ -26,12 +26,14 @@ make demo                         # builds the stack, uploads 3 synthetic drives
 open http://localhost:8080        # map; API docs at http://localhost:8000/docs
 ```
 
-Real footage:
+Real footage (step-by-step Windows guide for a first Powai drive: [docs/first-survey.md](docs/first-survey.md)):
 
 ```bash
-make models                       # YuNet face model; add your road-damage + plate ONNX to models/
+make models                       # face + plate blur models, BMC ward boundaries; add your road-damage ONNX to models/
 cp configs/device.example.yaml configs/device.yaml   # then calibrate (below)
 pothole fetch-roads --bbox 72.88,19.10,72.94,19.15    # cache OSM roads (Powai), or --place / --osm-xml
+pothole load-wards data/wards/BMC_Wards.geojson --name-field name
+pothole preview VID_20260714.mp4  # annotated MP4 + CSV of detections, no database needed
 make up
 curl -H "X-API-Key: $POTHOLE_API_KEY" -F video=@VID_20260714.mp4 -F gps=@VID_20260714.srt \
      -F device_id=my-phone http://localhost:8000/api/drives
@@ -102,9 +104,11 @@ frame, coordinates, Google Maps link, road, severity, size, dates and a paste-re
 text. Complaint channels listed in the PDF come from `reports.complaint_channels` (currently the
 BMC *Pothole QuickFix* app and the BMC WhatsApp chatbot, as reported by the
 [Free Press Journal, June 2025](https://www.freepressjournal.in/mumbai/mumbai-news-bmc-launches-pothole-quickfix-app-and-whatsapp-chatbot-for-faster-road-repair-complaints);
-verify before filing). Ward polygons are not bundled: load a boundary GeoJSON you may use with
-`pothole load-wards wards.geojson --name-field <property>`; potholes outside polygons are
-"Unassigned".
+verify before filing). Ward polygons are not committed: `make models` (or
+`scripts/download_models.ps1`) downloads DataMeet's BMC ward GeoJSON (CC BY 4.0, 24 wards), loaded
+with `pothole load-wards data/wards/BMC_Wards.geojson --name-field name`; potholes outside
+polygons are "Unassigned". Credit "BMC ward boundaries: DataMeet India community, CC BY 4.0"
+when sharing maps or reports.
 
 ## Calibration
 
@@ -116,6 +120,11 @@ pothole calibrate --images 'calib/*.jpg' --pattern 9x6 --square-mm 25 \
 Shoot the checkerboard at the video resolution. Measure the lens height above the road.
 Pitch: pass `--pitch-rad`, or `--horizon-v` = the image row where the road's vanishing point sits
 on a straight flat road. Per-phone files go in `configs/devices/<device_id>.yaml`.
+
+No checkerboard yet: `pothole calibrate --hfov-deg 66 --size 1920x1080 --height-m 1.2 --horizon-v 470`
+builds the intrinsics from the camera's horizontal field of view instead (rougher sizes, fine for
+positions). `pothole preview` draws the horizon implied by the calibration and the distance to
+each detection, so you can check it on a test clip.
 
 ## Configuration
 
@@ -131,7 +140,8 @@ plus an R2 access key pair.
 |---|---|---|
 | `models/yolo11s_rdd.onnx` | road damage | train with `training/01_*.ipynb` (RDD2022), optionally `02_*` (Mumbai) |
 | `models/face_detection_yunet_2023mar.onnx` | face blur | `make models` (OpenCV Zoo, MIT) |
-| `models/license_plate_detector.onnx` | plate blur | bring/train your own (see PRIVACY.md) |
+| `models/yolo-v9-t-640-license-plates-end2end.onnx` | plate blur | `make models` ([open-image-models](https://github.com/ankandrew/open-image-models), MIT) |
+| `data/wards/BMC_Wards.geojson` | ward assignment | `make models` ([DataMeet Municipal_Spatial_Data](https://github.com/datameet/Municipal_Spatial_Data), CC BY 4.0) |
 
 Your existing Detectron2 RDD2020 model works too: `detect.backend: detectron2`.
 

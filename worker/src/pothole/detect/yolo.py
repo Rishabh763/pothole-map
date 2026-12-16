@@ -2,8 +2,10 @@
 
 * ``OnnxYoloDetector``: CPU-friendly path using onnxruntime only (no torch). Accepts models
   exported with ``YOLO("best.pt").export(format="onnx")`` (raw output ``(1, 4+nc, N)``,
-  NMS done here) or ``export(format="onnx", nms=True)`` (output ``(1, N, 6)`` =
-  x1, y1, x2, y2, score, class).
+  NMS done here), ``export(format="onnx", nms=True)`` (output ``(1, N, 6)`` =
+  x1, y1, x2, y2, score, class), or a YOLOv9 "end2end" export such as the
+  open-image-models licence-plate detectors (output ``(N, 7)`` = batch, x1, y1, x2, y2,
+  class, score).
 * ``UltralyticsDetector``: runs ``.pt`` (or any Ultralytics-loadable format) through
   ``ultralytics.YOLO.predict``. Optional extra: ``pip install pothole-worker[yolo]``.
 """
@@ -58,6 +60,11 @@ def decode_output(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Decode a YOLO ONNX output into (xyxy, scores, class_ids) in letterboxed pixels."""
     out = np.asarray(out)
+    if out.ndim == 2 and out.shape[1] == 7:
+        # YOLOv9 end2end export (open-image-models): rows of batch, x1, y1, x2, y2, class, score
+        out = out[out[:, 0] == 0] if len(out) else out
+        m = out[:, 6] >= conf
+        return out[m, 1:5].astype(np.float32), out[m, 6].astype(np.float32), out[m, 5].astype(np.int64)
     if out.ndim == 3:
         out = out[0]
     if out.ndim != 2:
